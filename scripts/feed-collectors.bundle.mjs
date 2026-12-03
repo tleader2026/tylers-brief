@@ -11330,6 +11330,17 @@ function csi300Endpoint(now = /* @__PURE__ */ new Date()) {
 	u.searchParams.set("end", now.toISOString().slice(0, 10).replaceAll("-", ""));
 	return u.toString();
 }
+function completedMarketSession(date, zone, closeHour, now) {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone: zone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		hourCycle: "h23"
+	}).formatToParts(now), part = (type) => parts.find((p) => p.type === type).value, today = part("year") + "-" + part("month") + "-" + part("day");
+	return date < today || date === today && Number(part("hour")) >= closeHour;
+}
 function globalChartRecord(raw, symbol, url, now = /* @__PURE__ */ new Date()) {
 	const stock = marketStocks.find((s) => s.symbol === symbol), d = raw?.chart?.result?.[0], meta = d?.meta, closes = d?.indicators?.quote?.[0]?.close, isIndex = symbol === "^IXIC", china = symbol === "300502.SZ";
 	if (!stock || !["^IXIC", "300502.SZ"].includes(symbol) || !d || raw.chart.error || raw.chart.result.length !== 1 || meta?.symbol !== symbol || meta.currency !== (china ? "CNY" : "USD") || meta.exchangeName !== (china ? "SHZ" : "NIM") || meta.exchangeTimezoneName !== (china ? "Asia/Shanghai" : "America/New_York") || meta.instrumentType !== (isIndex ? "INDEX" : "EQUITY") || meta.dataGranularity !== "1d" || !Array.isArray(d.timestamp) || !Array.isArray(closes) || d.timestamp.length !== closes.length) throw Error("Global quote identity/schema changed");
@@ -11343,7 +11354,7 @@ function globalChartRecord(raw, symbol, url, now = /* @__PURE__ */ new Date()) {
 			date,
 			value
 		};
-	}).sort((a, b) => a.date.localeCompare(b.date));
+	}).filter((p) => completedMarketSession(p.date, china ? "Asia/Shanghai" : "America/New_York", china ? 15 : 16, now)).sort((a, b) => a.date.localeCompare(b.date));
 	const last = series.filter((p) => p.value !== null).at(-1);
 	if (!last) throw Error("No global closing prices");
 	return {
@@ -11457,7 +11468,7 @@ function tencentStockRecord(raw, url, now = /* @__PURE__ */ new Date()) {
 			date,
 			value
 		};
-	}).sort((a, b) => a.date.localeCompare(b.date));
+	}).filter((p) => completedMarketSession(p.date, "America/New_York", 16, now)).sort((a, b) => a.date.localeCompare(b.date));
 	const last = series.filter((p) => p.value !== null).at(-1);
 	if (!last) throw Error("No Tencent closing prices");
 	return {
