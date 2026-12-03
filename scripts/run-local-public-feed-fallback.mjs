@@ -1,0 +1,13 @@
+import {spawnSync,spawn} from 'node:child_process';
+import {createWriteStream} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+const root=path.dirname(fileURLToPath(import.meta.url));
+const secretFile=path.join(root,'refresh-key.dpapi').replaceAll("'","''");
+const loaded=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',"[void][System.Reflection.Assembly]::LoadWithPartialName('System.Security'); [Text.Encoding]::UTF8.GetString([System.Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String([IO.File]::ReadAllText('"+secretFile+"')),$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser))"],{encoding:'utf8',windowsHide:true});
+if(loaded.status!==0||!loaded.stdout.trim())throw Error('Unable to load current-user encrypted refresh credential');
+const log=createWriteStream(path.join(root,'latest-run.log'));
+const child=spawn(process.execPath,[path.join(root,'run-daily-dashboard-refresh.mjs')],{cwd:root,windowsHide:true,env:{...process.env,DAILY_REFRESH_KEY:loaded.stdout.trim(),DAILY_REFRESH_PROVIDERS:'robotics-occupation-age,robotics-prices,robotics-real-wages,robotics-turnover,robotics-compensation,robotics-payroll,robotics-injuries,robotics-openings,robotics-productivity,agriculture-cotton-price,population-workload,population-sleep,population-ssi,logistics-usace-navigation,logistics-workzones-kansas'}});
+child.stdout.pipe(log);child.stderr.pipe(log);
+child.on('error',error=>{log.write(error.message);process.exitCode=1;});
+child.on('close',code=>{log.end();process.exitCode=code??1;});

@@ -19,7 +19,9 @@ if (!key) throw Error('DAILY_REFRESH_KEY is missing');
 const started = new Date().toISOString();
 const runId = randomUUID();
 const outcomes = [];
-const queue = [...adapters];
+const selected=process.env.DAILY_REFRESH_PROVIDERS?.split(',').filter(Boolean);
+if(selected?.some(provider=>!adapters.some(([id])=>id===provider)))throw Error('Unknown requested public source');
+const queue=[...adapters].filter(([provider])=>!selected||selected.includes(provider));
 
 async function request(provider, body) {
   let failure;
@@ -92,7 +94,7 @@ await writeFile('daily-refresh-report.json',JSON.stringify({started,finished:new
 const summary=Object.entries(counts).map(([k,v])=>k+': '+v).join(', ');
 console.log('Daily refresh: '+summary);
 if(process.env.GITHUB_STEP_SUMMARY) {
-  const problems=outcomes.filter(r=>r.status!=='connected').map(r=>'- '+r.provider+' — '+r.status+'. '+(r.message||'')+' '+(r.warnings||[]).join(' '));
+  const problems=outcomes.filter(r=>r.status!=='connected').map(r=>'- '+r.provider+' - '+r.status+'. '+(r.message||'')+' '+(r.warnings||[]).join(' '));
   await appendFile(process.env.GITHUB_STEP_SUMMARY,'## Daily public-source collection\n\n'+summary+'\n\n'+problems.join('\n')+'\n');
 }
 if(counts.error)process.exitCode=1;
